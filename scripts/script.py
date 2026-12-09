@@ -68,9 +68,17 @@ MAX_RETURN_SEQUENCES = 4
 WP_URL = "https://uganda.mimusjobs.com/wp-json/wp/v2/job-listings"
 WP_COMPANY_URL = "https://uganda.mimusjobs.com/wp-json/wp/v2/company"
 WP_MEDIA_URL = "https://uganda.mimusjobs.com/wp-json/wp/v2/media"
-WP_USERNAME = "admin"
-WP_APP_PASSWORD = "Xljs I1VY 7XL0 F45N 3Wsv 5qcv"
-PROCESSED_IDS_FILE = "uganda_processed_job_ids.csv"
+WP_USERNAME = os.getenv("WP_USERNAME", "")
+WP_APP_PASSWORD = os.getenv("WP_APP_PASSWORD", "")
+_configured_wp = os.getenv("WP_BASE_URL", "").strip().rstrip("/")
+if _configured_wp:
+    if not _configured_wp.endswith("/wp-json/wp/v2"):
+        _configured_wp += "/wp-json/wp/v2"
+    WP_URL = _configured_wp + "/job-listings"
+    WP_COMPANY_URL = _configured_wp + "/companies"
+    WP_MEDIA_URL = _configured_wp + "/media"
+
+PROCESSED_IDS_FILE = os.path.join(os.path.dirname(__file__), "uganda_processed_job_ids.csv")
 LAST_PAGE_FILE = "last_processed_page.txt"
 HEADERS = {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.93 Safari/537.36'
@@ -838,7 +846,7 @@ def load_uganda_processed_job_ids():
         print(f"Error reading {PROCESSED_IDS_FILE}: {str(e)}. Using empty sets.")
         return set(), set(), set()
 
-def save_processed_job_id(job_id, job_url, company_name, url_page, job_number):
+def save_processed_job_id(job_id, job_url, company_name, url_page="", job_number=""):
     try:
         job_id = str(job_id)
         job_url = sanitize_text(str(job_url), is_url=True)
@@ -936,7 +944,7 @@ def upload_logo_to_media_library(logo_url, auth, headers):
         media_headers = headers.copy()
         media_headers['Content-Disposition'] = f'attachment; filename={filename}'
         media_headers['Content-Type'] = content_type
-        response = requests.post(WP_MEDIA_URL, headers=media_headers, data=response.content, auth=(WP_USERNAME, WP_APP_PASSWORD), timeout=10, verify=False)
+        response = requests.post(WP_MEDIA_URL, headers=media_headers, data=response.content, auth=(WP_USERNAME, WP_APP_PASSWORD), timeout=10, allow_redirects=False)
         response.raise_for_status()
         media = response.json()
         attachment_id = media.get('id')
@@ -1047,7 +1055,7 @@ def get_region_term_id(location_value, auth, headers):
     taxonomy_url = "https://uganda.mimusjobs.com/wp-json/wp/v2/job_listing_region"
     location_slug = location_value.lower().replace(' ', '-')
     try:
-        response = requests.get(f"{taxonomy_url}?slug={location_slug}", headers=headers, timeout=10, verify=False)
+        response = requests.get(f"{taxonomy_url}?slug={location_slug}", headers=headers, timeout=10, allow_redirects=False)
         response.raise_for_status()
         terms = response.json()
         if terms:
@@ -1057,7 +1065,7 @@ def get_region_term_id(location_value, auth, headers):
         logger.error(f"Error fetching region term for {location_value}: {str(e)}")
     try:
         term_data = {"name": location_value, "slug": location_slug}
-        response = requests.post(taxonomy_url, json=term_data, headers=headers, auth=(WP_USERNAME, WP_APP_PASSWORD), timeout=10, verify=False)
+        response = requests.post(taxonomy_url, json=term_data, headers=headers, auth=(WP_USERNAME, WP_APP_PASSWORD), timeout=10, allow_redirects=False)
         response.raise_for_status()
         term = response.json()
         logger.debug(f"Created new region term: {term['id']} for {location_value}")
@@ -1070,7 +1078,7 @@ def get_job_type_term_id(job_type_value, auth, headers):
     taxonomy_url = "https://uganda.mimusjobs.com/wp-json/wp/v2/job_listing_type"
     job_type_slug = job_type_value.lower().replace(' ', '-')
     try:
-        response = requests.get(f"{taxonomy_url}?slug={job_type_slug}", headers=headers, timeout=10, verify=False)
+        response = requests.get(f"{taxonomy_url}?slug={job_type_slug}", headers=headers, timeout=10, allow_redirects=False)
         response.raise_for_status()
         terms = response.json()
         if terms:
@@ -1080,7 +1088,7 @@ def get_job_type_term_id(job_type_value, auth, headers):
         logger.error(f"Error fetching job type term for {job_type_value}: {str(e)}")
     try:
         term_data = {"name": job_type_value, "slug": job_type_slug}
-        response = requests.post(taxonomy_url, json=term_data, headers=headers, auth=(WP_USERNAME, WP_APP_PASSWORD), timeout=10, verify=False)
+        response = requests.post(taxonomy_url, json=term_data, headers=headers, auth=(WP_USERNAME, WP_APP_PASSWORD), timeout=10, allow_redirects=False)
         response.raise_for_status()
         term = response.json()
         logger.debug(f"Created new job type term: {term['id']} for {job_type_value}")
@@ -1093,12 +1101,12 @@ def initialize_job_type_terms(auth, headers):
     taxonomy_url = "https://uganda.mimusjobs.com/wp-json/wp/v2/job_listing_type"
     for job_type, slug in JOB_TYPE_MAPPING.items():
         try:
-            response = requests.get(f"{taxonomy_url}?slug={slug}", headers=headers, timeout=10, verify=False)
+            response = requests.get(f"{taxonomy_url}?slug={slug}", headers=headers, timeout=10, allow_redirects=False)
             response.raise_for_status()
             terms = response.json()
             if not terms:
                 term_data = {"name": job_type, "slug": slug}
-                response = requests.post(taxonomy_url, json=term_data, headers=headers, auth=(WP_USERNAME, WP_APP_PASSWORD), timeout=10, verify=False)
+                response = requests.post(taxonomy_url, json=term_data, headers=headers, auth=(WP_USERNAME, WP_APP_PASSWORD), timeout=10, allow_redirects=False)
                 response.raise_for_status()
                 term = response.json()
                 logger.info(f"Initialized job type term: {term['id']} for {job_type}")
@@ -1106,6 +1114,8 @@ def initialize_job_type_terms(auth, headers):
             logger.error(f"Error initializing job type term {job_type}: {str(e)}")
 
 def save_company_to_wordpress(index, company_data):
+    if not (WP_USERNAME and WP_APP_PASSWORD):
+        return None, None
     auth_string = f"{WP_USERNAME}:{WP_APP_PASSWORD}"
     auth = base64.b64encode(auth_string.encode()).decode()
     headers = {"Authorization": f"Basic {auth}", "Content-Type": "application/json"}
@@ -1162,7 +1172,7 @@ def save_company_to_wordpress(index, company_data):
     retries = Retry(total=3, backoff_factor=2, status_forcelist=[429, 500, 502, 503, 504], allowed_methods=["GET", "POST"])
     session.mount("https://", HTTPAdapter(max_retries=retries))
     try:
-        response = session.get(check_url, headers=headers, timeout=10, verify=False)
+        response = session.get(check_url, headers=headers, timeout=10, allow_redirects=False)
         response.raise_for_status()
         posts = response.json()
         if posts:
@@ -1189,7 +1199,7 @@ def save_company_to_wordpress(index, company_data):
     }
     logger.debug(f"Sending company payload to WordPress for company {company_name}: {json.dumps(post_data, indent=2)}")
     try:
-        response = session.post(WP_COMPANY_URL, json=post_data, headers=headers, timeout=15, verify=False)
+        response = session.post(WP_COMPANY_URL, json=post_data, headers=headers, timeout=15, allow_redirects=False)
         response.raise_for_status()
         post = response.json()
         logger.info(f"Successfully posted company {company_name} to WordPress: Post ID {post.get('id')}, URL {post.get('link')}")
@@ -1203,114 +1213,107 @@ def save_company_to_wordpress(index, company_data):
         print(f"Error publishing company {company_name}: {e}")
         return None, None
 
-def save_article_to_wordpress(index, job_data, rewritten_title, rewritten_description, application):
-    auth_string = f"{WP_USERNAME}:{WP_APP_PASSWORD}"
-    auth = base64.b64encode(auth_string.encode()).decode()
-    headers = {
-        "Authorization": f"Basic {auth}",
-        "Content-Type": "application/json"
-    }
-    initialize_job_type_terms(auth, headers)
-    location_value = sanitize_text(job_data.get("Location", "Remote"))
-    job_type_value = sanitize_text(job_data.get("Job Type", "Full-time"))
-    job_type_slug = JOB_TYPE_MAPPING.get(job_type_value, "full-time").lower()
-    logo_url = sanitize_text(job_data.get("Company Logo", ""), is_url=True)
-    company_name = sanitize_text(job_data.get("Company", "Unknown Company"))
-    job_id = str(job_data.get("Job ID", ""))
-    job_url = sanitize_text(job_data.get("Job URL", ""), is_url=True)
-    is_email = validate_application_method(application, is_email=True)
-    is_url = validate_application_method(application, is_email=False)
-    if not (is_email or is_url):
-        logger.warning(f"Invalid application method for job {index + 1} (Job ID: {job_id}): {application}. Setting to empty.")
-        application = ""
-    title_slug = rewritten_title.lower().replace(' ', '-') if rewritten_title and not rewritten_title.startswith("Error:") else sanitize_text(job_data.get("Job Title", f"job-listing-{index + 1}")).lower().replace(' ', '-')
-    check_url = f"{WP_URL}?slug={title_slug}"
-    session = requests.Session()
-    retries = Retry(total=0, backoff_factor=2, status_forcelist=[429, 500, 502, 503, 504], allowed_methods=["GET"])
-    session.mount("https://", HTTPAdapter(max_retries=retries))
+def application_contact(value):
+    from urllib.parse import urlsplit, unquote
+
+    value = str(value or "").strip()
+    if value.lower().startswith("mailto:"):
+        value = unquote(value[7:].split("?", 1)[0]).strip()
+    if re.fullmatch(r"[\w.!#$%&'*+/=?^`{|}~-]+@[\w.-]+\.[A-Za-z]{2,}", value):
+        return value
     try:
-        response = session.get(check_url, headers=headers, timeout=10, verify=False)
-        response.raise_for_status()
-        posts = response.json()
-        if posts:
-            post = posts[0]
-            logger.info(f"Job {index + 1} (Job ID: {job_id}) already exists in WordPress: Post ID {post.get('id')}, URL {post.get('link')}")
-            print(f"Skipping job {index + 1}: Already exists in WordPress with Post ID {post.get('id')}, URL {post.get('link')}")
-            save_processed_job_id(job_id, job_url, company_name, job_data.get('URL Page', ''), job_data.get('Job Number', ''))
-            return post.get("id"), post.get("link")
-    except RequestException as e:
-        logger.warning(f"Error checking for existing job {index + 1}: {str(e)}. Proceeding to create new post.")
-    attachment_id = upload_logo_to_media_library(logo_url, auth, headers)
-    region_term_id = get_region_term_id(location_value, auth, headers)
-    job_type_term_id = get_job_type_term_id(job_type_value, auth, headers)
-    if company_name == "Unknown Company":
-        logger.warning(f"Using fallback company name 'Unknown Company' for job {index + 1}")
-    post_data = {
-        "title": rewritten_title if rewritten_title and not rewritten_title.startswith("Error:") else sanitize_text(job_data.get("Job Title", f"Job Listing {index + 1}")),
-        "content": rewritten_description if rewritten_description and not rewritten_description.startswith("Error:") else sanitize_text(job_data.get("Job Description", "")),
-        "status": "publish",
-        "featured_media": attachment_id if attachment_id else 0,
-        "meta": {
-            "_job_title": rewritten_title if rewritten_title and not rewritten_title.startswith("Error:") else sanitize_text(job_data.get("Job Title", f"Job Listing {index + 1}")),
-            "_job_location": location_value,
-            "_job_type": job_type_slug,
-            "_job_description": rewritten_description if rewritten_description and not rewritten_description.startswith("Error:") else sanitize_text(job_data.get("Job Description", "")),
-            "_application": sanitize_text(application, is_url=is_url, is_email=is_email),
-            "_job_salary": sanitize_text(job_data.get("job_salary", "")),
-            "_job_salary_currency": sanitize_text(job_data.get("job_salary_currency", "")),
-            "_job_salary_unit": sanitize_text(job_data.get("job_salary_unit", "")),
-            "_company_name": company_name,
-            "_company_website": sanitize_text(job_data.get("Company Website", ""), is_url=True),
-            "_company_tagline": sanitize_text(job_data.get("Company Details", "")),
-            "_company_video": sanitize_text(job_data.get("company_video", ""), is_url=True),
-            "_company_twitter": sanitize_text(job_data.get("company_twitter", ""), is_url=True),
-            "_company_logo": str(attachment_id) if attachment_id else "",
-            "_job_id": job_id
-        }
-    }
-    if region_term_id:
-        post_data["job_listing_region"] = [region_term_id]
-    if job_type_term_id:
-        post_data["job_listing_type"] = [job_type_term_id]
-    logger.debug(f"Sending job payload to WordPress for job {index + 1}: {json.dumps(post_data, indent=2)}")
-    max_retries = 3
-    for attempt in range(max_retries):
-        response = None
-        try:
-            response = session.post(WP_URL, json=post_data, headers=headers, timeout=15, verify=False)
-            response.raise_for_status()
-            post = response.json()
-            logger.info(f"Successfully posted job {index + 1} to WordPress: Post ID {post.get('id')}, URL {post.get('link')}")
-            print(f"\nStep 4: Published Job to WordPress")
-            print("-" * 30)
-            print(f"Job Post ID: {post.get('id')}")
-            print(f"Job Post URL: {post.get('link')}")
-            save_processed_job_id(job_id, job_url, company_name, job_data.get('URL Page', ''), job_data.get('Job Number', ''))
-            return post.get("id"), post.get("link")
-        except RequestException as e:
-            logger.error(f"Attempt {attempt + 1} failed for job {index + 1}: {e}, Status: {response.status_code if response else 'None'}, Response: {response.text if response else 'None'}")
-            print(f"\nStep 4: Attempt {attempt + 1} failed for job {index + 1}: {e}")
-            print(f"Response: {response.text if response else 'No response'}")
-            print(f"Status Code: {response.status_code if response else 'No status code'}")
-            print(f"Response Headers: {response.headers if response else 'No headers'}")
-            try:
-                check_response = session.get(check_url, headers=headers, timeout=10, verify=False)
-                if check_response.status_code == 200:
-                    posts = check_response.json()
-                    if posts:
-                        post = posts[0]
-                        logger.info(f"Job {index + 1} (Job ID: {job_id}) was created despite error: Post ID {post.get('id')}, URL {post.get('link')}")
-                        print(f"Job {index + 1} was created despite error: Post ID {post.get('id')}, URL {post.get('link')}")
-                        save_processed_job_id(job_id, job_url, company_name, job_data.get('URL Page', ''), job_data.get('Job Number', ''))
-                        return post.get("id"), post.get("link")
-            except RequestException as check_e:
-                logger.error(f"Error checking for existing job after failed POST attempt {attempt + 1}: {check_e}")
-            if attempt < max_retries - 1:
-                logger.info(f"Retrying job {index + 1} after {2 ** attempt} seconds...")
-                time.sleep(2 ** attempt)
-    logger.error(f"Failed to post job {index + 1} after {max_retries} attempts.")
-    print(f"Failed to post job {index + 1} after {max_retries} attempts.")
-    return None, None
+        parsed = urlsplit(value)
+        if (parsed.scheme in ("http", "https") and parsed.hostname
+                and "." in parsed.hostname and not parsed.username
+                and not re.search(r"\s", value)):
+            return value
+    except ValueError:
+        pass
+    return ""
+
+
+def application_markup(contact):
+    from html import escape
+    if contact.startswith(("https://", "http://")):
+        href, label = contact, "Open the original application page"
+    else:
+        href, label = "mailto:" + contact, "Email your application"
+    return f'<p><strong>How to apply</strong><br><a href="{escape(href, quote=True)}">{label}</a></p>'
+
+
+
+EXPORT_COLUMNS = ['Job Title', 'Job Type', 'Job Qualifications', 'Job Experience', 'Job Location', 'Job Field', 'Date Posted', 'Deadline', 'Job Description', 'Application', 'Company URL', 'Company Name', 'Company Logo', 'Company Industry', 'Company Founded', 'Company Type', 'Company Website', 'Company Address', 'Company Details', 'Job URL', 'Estimated Deadline', 'Salary Range']
+
+def export_legacy_job(job_data, application):
+    import csv
+    aliases = {"Job Qualifications": "Qualifications", "Job Experience": "Job Experiences",
+               "Job Location": "Location", "Company Name": "Company", "Job Field": "Job Fields",
+               "Date Posted": "Posted Date", "Estimated Deadline": "New Date String", "Salary Range": "job_salary"}
+    row = {column: job_data.get(column) or job_data.get(aliases.get(column, column), "") for column in EXPORT_COLUMNS}
+    row["Application"] = application
+    existing = os.path.exists("jobs.csv") and os.path.getsize("jobs.csv")
+    with open("jobs.csv", "a", newline="", encoding="utf-8") as out:
+        writer = csv.DictWriter(out, fieldnames=EXPORT_COLUMNS)
+        if not existing:
+            writer.writeheader()
+        writer.writerow(row)
+
+
+
+def save_article_to_wordpress(index, job_data, rewritten_title, rewritten_description, application):
+    application = application_contact(application)
+    export_legacy_job(job_data, application)
+    if not application or not (WP_USERNAME and WP_APP_PASSWORD):
+        logger.warning("Missing application or WordPress credentials; vacancy retained in CSV")
+        return None, None
+    job_url = application_contact(job_data.get("Job URL"))
+    title = rewritten_title if rewritten_title and not rewritten_title.startswith("Error:") else job_data.get("Job Title", "")
+    description = rewritten_description if rewritten_description and not rewritten_description.startswith("Error:") else job_data.get("Job Description", "")
+    if not job_url or not title or not description:
+        return None, None
+    auth = base64.b64encode(f"{WP_USERNAME}:{WP_APP_PASSWORD}".encode()).decode()
+    headers = {"Authorization": f"Basic {auth}", "Content-Type": "application/json"}
+    key = os.getenv("INTERNAL_BOT_KEY", "")
+    if key:
+        headers["X-Internal-Auth"] = key
+    source_hash = hashlib.sha256(job_url.encode()).hexdigest()[:16]
+    title_slug = re.sub(r"[^a-z0-9]+", "-", str(job_data.get("Job Title") or title).lower()).strip("-")[:60]
+    slug = f"{title_slug or 'job'}-{source_hash}"
+    try:
+        for params in ({"slug": slug}, {"search": job_data.get("Job Title") or title, "per_page": 30}):
+            response = requests.get(WP_URL, params=params, headers=headers, timeout=20, allow_redirects=False)
+            if response.status_code != 200:
+                raise ValueError(f"WordPress lookup HTTP {response.status_code}")
+            for post in response.json():
+                previous = str((post.get("meta") or {}).get("_job_source_url") or "")
+                if post.get("status") == "publish" and (post.get("slug") == slug or previous.rstrip("/") == job_url.rstrip("/")):
+                    save_processed_job_id(job_data.get("Job ID") or source_hash, job_url, job_data.get("Company", ""), job_data.get("URL Page", ""), job_data.get("Job Number", ""))
+                    return post["id"], post.get("link")
+        location = job_data.get("Location") or job_data.get("Job Location") or ""
+        company = job_data.get("Company") or job_data.get("Company Name") or ""
+        job_type = job_data.get("Job Type") or ""
+        payload = {"title": title, "slug": slug, "status": "publish",
+                   "content": description + application_markup(application),
+                   "meta": {"_job_title": title, "_job_description": description,
+                            "_job_location": location, "_job_type": job_type,
+                            "_application": application, "_job_source_url": job_url,
+                            "_company_name": company, "_company_website": job_data.get("Company Website", ""),
+                            "_company_industry": job_data.get("Company Industry", ""),
+                            "_company_address": job_data.get("Company Address", ""),
+                            "_job_salary": job_data.get("job_salary", "")}}
+        response = requests.post(WP_URL, json=payload, headers=headers, timeout=25, allow_redirects=False)
+        if response.status_code not in (200, 201):
+            raise ValueError(f"WordPress publication HTTP {response.status_code}")
+        post = response.json()
+        if post.get("status") != "publish" or not post.get("id"):
+            raise ValueError("WordPress did not confirm publication")
+        save_processed_job_id(job_data.get("Job ID") or source_hash, job_url, company, job_data.get("URL Page", ""), job_data.get("Job Number", ""))
+        return post["id"], post.get("link")
+    except (requests.RequestException, ValueError, TypeError, AttributeError) as error:
+        logger.error("Job publication failed: %s", error)
+        return None, None
+
+
 
 def add_three_months_to_date(date_str):
     try:
@@ -1457,33 +1460,6 @@ def scrape_job_details(job_url, page):
             'company_details': ""
         }
 
-        extracted_title = extract_job_title(job_title_clean)
-        print(f"\nParaphrasing Job Title and Description for Job ID: {job_id}")
-        print("-" * 30)
-        print(f"Extracted Job Title: {extracted_title}")
-        combined_paraphrased, rewritten_title, rewritten_description = paraphrase_title_and_description(
-            extracted_title,
-            description,
-            len(res),
-            max_attempts=5
-        )
-
-        processed_companies = load_uganda_processed_job_ids()[2]
-        if company not in processed_companies and company != "Unknown Company":
-            company_post_id, company_post_url = save_company_to_wordpress(len(res), company_data)
-            if company_post_id:
-                print(f"Successfully posted company {company} to WordPress. Post ID: {company_post_id}, URL: {company_post_url}")
-            else:
-                print(f"Failed to post company {company} to WordPress.")
-
-        post_id, post_url = save_article_to_wordpress(len(res), job_data, rewritten_title, rewritten_description, application)
-        if post_id:
-            print(f"Successfully posted job {job_number} (Job ID: {job_id}, URL: {job_url}) to WordPress. Post ID: {post_id}, URL: {post_url}")
-            save_processed_job_id(job_id, job_url, company, page, job_number)
-        else:
-            print(f"Failed to post job {job_number} (Job ID: {job_id}, URL: {job_url}) to WordPress.")
-            save_processed_job_id(job_id, job_url, company, page, job_number)
-
         res.append([job_data, company_data])
         logger.info(f"Appended job data for Job ID {job_id}")
 
@@ -1493,9 +1469,102 @@ def scrape_job_details(job_url, page):
         print(f"Error scraping job details from {job_url}: {str(e)}")
         return None
 
+
+_CSV_COLS = [('Job Title', 'jobTitle'), ('Job Type', 'jobType'), ('Job Qualifications', 'jobQualifications'), ('Job Experience', 'jobExperience'), ('Job Location', 'jobLocation'), ('Job Field', 'jobField'), ('Date Posted', 'datePosted'), ('Deadline', 'deadline'), ('Job Description', 'jobDescription'), ('Application', 'application'), ('Company URL', 'companyUrl'), ('Company Name', 'companyName'), ('Company Logo', 'companyLogo'), ('Company Industry', 'companyIndustry'), ('Company Founded', 'companyFounded'), ('Company Type', 'companyType'), ('Company Website', 'companyWebsite'), ('Company Address', 'companyAddress'), ('Company Details', 'companyDetails'), ('Job URL', 'jobUrl'), ('Estimated Deadline', 'estimatedDeadline'), ('Salary Range', 'salaryRange')]
+log = logger
+
+def make_job_id(source):
+    return hashlib.md5(source.encode()).hexdigest()[:16]
+
+
+EMPLOYER_COUNTRY = "ug"
+EMPLOYER_FEEDS = ("SGS", "BoschGroup", "Eurofins", "AccorHotel", "SNV")
+EMPLOYER_API = "https://api.smartrecruiters.com/v1/companies"
+
+
+def employer_record(posting, country):
+    """Map an active, country-matched public employer vacancy to the existing schema."""
+    from urllib.parse import urlsplit
+    location = posting.get("location") or {}
+    if (location.get("country", "").lower() != country or not posting.get("active")
+            or posting.get("visibility") != "PUBLIC"):
+        return None
+    title = str(posting.get("name") or "").strip()
+    source = application_contact(posting.get("postingUrl"))
+    application = application_contact(posting.get("applyUrl"))
+    if not title or not source or not application:
+        return None
+    if any(urlsplit(url).hostname != "jobs.smartrecruiters.com" for url in (source, application)):
+        return None
+    sections = (posting.get("jobAd") or {}).get("sections") or {}
+    def section(name):
+        return BeautifulSoup((sections.get(name) or {}).get("text") or "", "html.parser").get_text("\n", strip=True)
+    description = "\n\n".join(filter(None, (section("jobDescription"), section("qualifications"), section("additionalInformation"))))
+    if not description:
+        return None
+    company = posting.get("company") or {}
+    record = {key: "" for _, key in _CSV_COLS}
+    record.update({
+        "jobTitle": title, "originalTitle": title,
+        "jobDescription": description, "originalDesc": description,
+        "jobType": (posting.get("typeOfEmployment") or {}).get("label", ""),
+        "jobQualifications": section("qualifications"),
+        "jobExperience": (posting.get("experienceLevel") or {}).get("label", ""),
+        "jobLocation": location.get("fullLocation") or ", ".join(filter(None, (location.get("city"), location.get("region"), country.upper()))),
+        "jobField": (posting.get("function") or {}).get("label", ""),
+        "datePosted": (posting.get("releasedDate") or "")[:10],
+        "application": application, "companyName": company.get("name", ""),
+        "companyIndustry": (posting.get("industry") or {}).get("label", ""),
+        "companyDetails": section("companyDescription"), "jobUrl": source,
+        "_jobId": make_job_id(source), "_apply_method": "employer_application_page",
+    })
+    return record
+
+
+def iter_employer_jobs(processed_ids, processed_urls):
+    """Read public employer career feeds independently of LinkedIn."""
+    since = (datetime.now() - timedelta(days=30)).date().isoformat()
+    for employer in EMPLOYER_FEEDS:
+        endpoint = f"{EMPLOYER_API}/{employer}/postings"
+        try:
+            response = requests.get(endpoint, params={"country": EMPLOYER_COUNTRY, "limit": 10}, timeout=20)
+            response.raise_for_status()
+            items = response.json().get("content", [])
+        except (requests.RequestException, ValueError, AttributeError) as error:
+            log.warning("Employer source %s unavailable: %s", employer, error)
+            continue
+        for item in items:
+            job_id = str(item.get("id") or "")
+            if not job_id.isdigit() or (item.get("releasedDate") or "")[:10] < since:
+                continue
+            try:
+                response = requests.get(f"{endpoint}/{job_id}", timeout=20)
+                response.raise_for_status()
+                job = employer_record(response.json(), EMPLOYER_COUNTRY)
+                if job and job["_jobId"] not in processed_ids and job["jobUrl"] not in processed_urls:
+                    yield job
+            except (requests.RequestException, ValueError, AttributeError, TypeError) as error:
+                log.warning("Employer vacancy %s unavailable: %s", job_id, error)
+            time.sleep(1)
+
+
+
+def process_employer_feeds():
+    for record in iter_employer_jobs(set(), set()):
+        row = {column: record.get(key, "") for column, key in _CSV_COLS}
+        row["Job ID"] = record["_jobId"]
+        row["Company"] = row["Company Name"]
+        row["Location"] = row["Job Location"]
+        save_article_to_wordpress(0, row, row["Job Title"], row["Job Description"], row["Application"])
+
+
 def main():
-    max_cycles = 10
+    max_cycles = 1 if os.getenv("GITHUB_ACTIONS", "").lower() == "true" else 10
     cycle_count = 0
+    import csv
+    with open("jobs.csv", "w", newline="", encoding="utf-8") as out:
+        csv.writer(out).writerow(EXPORT_COLUMNS)
+    process_employer_feeds()
     while cycle_count < max_cycles:
         print(f"\nStarting cycle {cycle_count + 1} of job processing...")
         jobs = scrape_jobs()
@@ -1553,14 +1622,6 @@ def main():
                     logger.error(f"Failed to post job {index + 1} (Job ID: {job_id}) to WordPress.")
                     print(f"Failed to post job {index + 1} (Job ID: {job_id}) to WordPress.")
 
-                save_processed_job_id(
-                    job_id,
-                    job_url,
-                    company_name,
-                    job_data.get('URL Page', ''),
-                    job_data.get('Job Number', '')
-                )
-
                 if (index + 1) % 5 == 0:
                     logger.info("Pausing for 30 seconds after processing 5 jobs.")
                     print("Pausing for 30 seconds after processing 5 jobs.")
@@ -1574,7 +1635,8 @@ def main():
         cycle_count += 1
         logger.info(f"Completed cycle {cycle_count}. Waiting 60 seconds before next cycle.")
         print(f"Completed cycle {cycle_count}. Waiting 60 seconds before next cycle.")
-        time.sleep(60)
+        if cycle_count < max_cycles:
+            time.sleep(60)
 
     logger.info("Completed all processing cycles.")
     print("Completed all processing cycles.")
