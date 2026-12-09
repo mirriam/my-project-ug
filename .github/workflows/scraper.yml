@@ -28,6 +28,18 @@ jobs:
           WP_APP_PASSWORD: ${{ secrets.WP_APP_PASSWORD }}
           INTERNAL_BOT_KEY: ${{ secrets.INTERNAL_BOT_KEY }}
         run: python scripts/script.py
+      - name: Validate job export
+        if: always()
+        run: |
+          python - <<'PY'
+          import csv
+          expected = "Job Title|Job Type|Job Qualifications|Job Experience|Job Location|Job Field|Date Posted|Deadline|Job Description|Application|Company URL|Company Name|Company Logo|Company Industry|Company Founded|Company Type|Company Website|Company Address|Company Details|Job URL|Estimated Deadline|Salary Range".split("|")
+          with open("jobs.csv", newline="", encoding="utf-8-sig") as source:
+              reader = csv.reader(source)
+              if next(reader, None) != expected:
+                  raise SystemExit("Invalid job CSV columns")
+              print("CSV rows:", sum(1 for row in reader if any(row)))
+          PY
       - name: Upload CSV
         if: always()
         uses: actions/upload-artifact@v4
